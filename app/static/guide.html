@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>get.redis connection guide</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#16202c; --mute:#667085; --line:#e3e6eb; --brand:#c6302b; --warn:#b26a00; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#10151b; --card:#19212b; --ink:#e8edf3; --mute:#93a0b1; --line:#2a3542; --brand:#ff6b5e; --warn:#f0b34a; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; flex:1; } header a { color:var(--mute); }
+  main { max-width:900px; margin:0 auto; padding:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:16px; }
+  h2 { font-size:17px; margin:0 0 10px; } h3 { font-size:14px; margin:18px 0 6px; }
+  pre { background:var(--bg); padding:12px; border-radius:8px; overflow:auto; font-size:13px; margin:8px 0; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; text-transform:uppercase; color:var(--mute); }
+  .mute { color:var(--mute); } .warn { color:var(--warn); }
+  nav.toc a { margin-right:12px; color:var(--brand); }
+  .scroll { overflow-x:auto; }
+</style>
+</head>
+<body>
+<header><h1>get.redis · connection guide</h1><a href="/admin">Console →</a></header>
+<main>
+  <div class="card">
+    <p>Every app gets its <b>own Redis instance</b>: its own port, its own password, its own data. Ask an owner or admin to
+      create one in the console (<b>Instances → New instance</b>); the password is shown once, as a ready <code>REDIS_URL</code>.</p>
+    <nav class="toc"><a href="#types">Types</a><a href="#urls">Addresses</a><a href="#node">Node</a><a href="#python">Python</a><a href="#ruby">Ruby</a><a href="#php">PHP</a><a href="#docker">Docker</a><a href="#rules">Rules</a><a href="#monitor">Monitoring</a></nav>
+  </div>
+
+  <div class="card" id="types">
+    <h2>Pick the type</h2>
+    <div class="scroll"><table>
+      <tr><th>Type</th><th>Use it for</th><th>When full</th><th>On disk</th></tr>
+      <tr><td><b>cache</b></td><td>Page / API caches, anything you can rebuild</td><td>Evicts least-recently-used keys</td><td>Nothing (lost on restart)</td></tr>
+      <tr><td><b>queue</b></td><td>BullMQ, Sidekiq, Celery, RQ, streams</td><td>Refuses writes (never loses a job)</td><td>Append-only file every second + snapshots</td></tr>
+      <tr><td><b>session</b></td><td>Login sessions, tokens, rate limits</td><td>Evicts only keys that have an expiry</td><td>Append-only file every second + snapshots</td></tr>
+    </table></div>
+    <p class="mute">Don't share one instance between apps, and don't put jobs in a cache instance: it would evict them silently.</p>
+  </div>
+
+  <div class="card" id="urls">
+    <h2>Which address</h2>
+    <div class="scroll"><table>
+      <tr><th>Your app runs</th><th>REDIS_URL</th></tr>
+      <tr><td>On the Mac mini itself (native, e.g. launchd / uvicorn / node)</td><td><code>redis://APP:PASSWORD@127.0.0.1:PORT/0</code></td></tr>
+      <tr><td>In Docker / OrbStack on the Mac mini</td><td><code>redis://APP:PASSWORD@host.docker.internal:PORT/0</code></td></tr>
+      <tr><td>On another machine in the tailnet (only if Tailscale is on for that instance)</td><td><code>redis://APP:PASSWORD@100.x.y.z:PORT/0</code></td></tr>
+    </table></div>
+    <p>The user name is the instance name (<code>APP</code>). Redis is <b>never</b> reachable from the internet:
+      <span class="mute">this guide and the console are served at the public address, Redis ports are not.</span></p>
+    <p class="mute">Passwords are 64 hex characters, so they never need URL-encoding. Keep <code>REDIS_URL</code> in the app's <code>.env</code>, never in code.</p>
+  </div>
+
+  <div class="card" id="node">
+    <h2>Node.js</h2>
+    <h3>ioredis</h3>
+<pre>import Redis from "ioredis";
+export const redis = new Redis(process.env.REDIS_URL, { keepAlive: 30000 });</pre>
+    <h3>BullMQ (use a <b>queue</b> instance)</h3>
+<pre>import { Queue, Worker } from "bullmq";
+import IORedis from "ioredis";
+const connection = new IORedis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
+export const emails = new Queue("emails", { connection });
+new Worker("emails", async job => { /* … */ }, { connection });</pre>
+    <h3>node-redis</h3>
+<pre>import { createClient } from "redis";
+const client = createClient({ url: process.env.REDIS_URL });
+await client.connect();</pre>
+  </div>
+
+  <div class="card" id="python">
+    <h2>Python</h2>
+    <h3>redis-py</h3>
+<pre>import os, redis
+r = redis.Redis.from_url(os.environ["REDIS_URL"], health_check_interval=30, socket_keepalive=True)</pre>
+    <h3>Celery (use a <b>queue</b> instance)</h3>
+<pre>app = Celery("tasks", broker=os.environ["REDIS_URL"], backend=os.environ["REDIS_URL"])</pre>
+    <h3>Django cache (use a <b>cache</b> instance)</h3>
+<pre>CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": os.environ["REDIS_URL"]}}</pre>
+  </div>
+
+  <div class="card" id="ruby">
+    <h2>Ruby</h2>
+    <h3>Sidekiq (use a <b>queue</b> instance)</h3>
+<pre>Sidekiq.configure_server { |c| c.redis = { url: ENV["REDIS_URL"] } }
+Sidekiq.configure_client { |c| c.redis = { url: ENV["REDIS_URL"] } }</pre>
+  </div>
+
+  <div class="card" id="php">
+    <h2>PHP / Laravel</h2>
+<pre>REDIS_URL=redis://APP:PASSWORD@127.0.0.1:PORT/0
+REDIS_CLIENT=phpredis</pre>
+    <p class="mute">Laravel reads <code>REDIS_URL</code> for the default connection; set the queue connection to <code>redis</code> only on a queue instance.</p>
+  </div>
+
+  <div class="card" id="docker">
+    <h2>Docker apps on the Mac mini</h2>
+<pre>services:
+  api:
+    image: my-api
+    env_file: .env              # REDIS_URL=redis://APP:PASSWORD@host.docker.internal:PORT/0
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # needed on plain Docker; OrbStack has it already</pre>
+    <p class="mute">Redis listens on the Mac's 127.0.0.1; OrbStack forwards <code>host.docker.internal</code> to it. If a container cannot connect, test from the container:
+      <code>redis-cli -u "$REDIS_URL" ping</code>.</p>
+  </div>
+
+  <div class="card" id="rules">
+    <h2>What the app user may not do</h2>
+    <p>Each app user can read and write every key, use transactions, Lua, pub/sub and streams, and pick databases 0–15.
+      To protect the data these are refused:</p>
+    <p><code>FLUSHALL FLUSHDB KEYS CONFIG SET DEBUG SHUTDOWN MONITOR ACL MODULE SAVE BGSAVE BGREWRITEAOF REPLICAOF FAILOVER SWAPDB CLIENT KILL CLIENT PAUSE</code></p>
+    <ul>
+      <li>Use <code>SCAN … COUNT 100</code> instead of <code>KEYS *</code>: <code>KEYS</code> blocks every other client.</li>
+      <li>Give cache and session keys an expiry (<code>SET key value EX 3600</code>).</li>
+      <li>Use one connection pool per process; keep-alive on.</li>
+      <li>Tests that need <code>FLUSHDB</code> belong on a local Redis, not on these instances.</li>
+      <li><code>CONFIG GET</code> and <code>INFO</code> are allowed (BullMQ and Sidekiq read the eviction policy).</li>
+    </ul>
+  </div>
+
+  <div class="card" id="monitor">
+    <h2>Monitoring</h2>
+    <p>Each instance also has a read-only <code>monitor</code> user (its password is shown once, at creation or when renewed) for
+      <a href="https://github.com/oliver006/redis_exporter" rel="noopener">redis_exporter</a>:</p>
+<pre>REDIS_ADDR=redis://127.0.0.1:PORT REDIS_USER=monitor REDIS_PASSWORD=… redis_exporter</pre>
+  </div>
+</main>
+</body>
+</html>

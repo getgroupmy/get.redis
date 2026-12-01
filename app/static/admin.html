@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>get.redis console</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#16202c; --mute:#667085; --line:#e3e6eb; --brand:#c6302b;
+          --ok:#12805c; --bad:#c0362c; --warn:#b26a00; --info:#3b5bdb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#10151b; --card:#19212b; --ink:#e8edf3; --mute:#93a0b1; --line:#2a3542; --brand:#ff6b5e;
+            --ok:#3ecf9a; --bad:#ff7b72; --warn:#f0b34a; --info:#8da2ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { display:flex; gap:16px; align-items:center; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0 12px 0 0; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { background:none; border:0; color:var(--mute); padding:8px 12px; border-radius:8px; font:inherit; cursor:pointer; }
+  nav button.on { background:var(--bg); color:var(--ink); font-weight:600; }
+  main { max-width:1180px; margin:0 auto; padding:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  h2 { font-size:15px; margin:0 0 12px; } h3 { font-size:13px; margin:16px 0 8px; color:var(--mute); text-transform:uppercase; letter-spacing:.04em; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); font-weight:600; }
+  tr.row { cursor:pointer; } tr.row:hover, tr.row.sel { background:var(--bg); }
+  .pill { display:inline-block; padding:2px 9px; border-radius:99px; font-size:12px; font-weight:600; border:1px solid currentColor; white-space:nowrap; }
+  .up,.pass { color:var(--ok); } .down,.fail { color:var(--bad); } .warn { color:var(--warn); } .stopped,.info { color:var(--mute); }
+  .cache { color:var(--info); } .queue { color:var(--brand); } .session { color:var(--warn); }
+  input, select, textarea { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); width:100%; }
+  input[type=checkbox] { width:auto; }
+  label { display:block; font-size:12px; color:var(--mute); margin:10px 0 4px; }
+  button.btn { font:inherit; font-weight:600; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  button.btn:disabled { opacity:.5; cursor:default; }
+  button.small { padding:3px 9px; font-size:12.5px; }
+  button.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
+  button.danger { color:var(--bad); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+  .mute { color:var(--mute); font-size:12.5px; }
+  .stats { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 16px; min-width:120px; }
+  .stat b { display:block; font-size:22px; }
+  pre { background:var(--bg); padding:10px; border-radius:8px; overflow:auto; font-size:12.5px; margin:0; white-space:pre-wrap; word-break:break-word; max-height:420px; }
+  .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; overflow-wrap:anywhere; }
+  .acts { white-space:nowrap; } .acts .btn + .btn { margin-left:6px; }
+  a { color:var(--brand); }
+  .hide { display:none !important; } .nowrap { white-space:nowrap; }
+  .meter { height:6px; background:var(--line); border-radius:99px; overflow:hidden; min-width:80px; margin-top:4px; }
+  .meter i { display:block; height:100%; background:var(--ok); }
+  .meter i.hi { background:var(--warn); } .meter i.full { background:var(--bad); }
+  .once { border:2px solid var(--warn); }
+  .url { display:grid; grid-template-columns:90px 1fr auto; gap:8px; align-items:center; margin:6px 0; }
+  dl { display:grid; grid-template-columns:max-content 1fr; gap:4px 16px; margin:0; } dt { color:var(--mute); } dd { margin:0; overflow-wrap:anywhere; }
+  .scroll { overflow-x:auto; }
+  .check { display:grid; grid-template-columns:24px 180px 1fr; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
+  @media (max-width:640px) { main { padding:12px; } .check { grid-template-columns:24px 1fr; } .check span:last-child { grid-column:2; } .url { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>get.redis</h1>
+  <nav id="nav" class="hide">
+    <button data-tab="instances" class="on">Instances</button>
+    <button data-tab="keys">Keys</button>
+    <button data-tab="audit">Audit</button>
+    <button data-tab="admins">Admins</button>
+    <button data-tab="system">System</button>
+    <button data-tab="account">My account</button>
+  </nav>
+  <span style="flex:1"></span>
+  <a href="/guide" target="_blank" rel="noopener" class="mute" style="margin-right:10px">Connection guide ↗</a>
+  <span id="whoami" class="mute"></span>
+  <button class="btn hide" id="logout">Sign out</button>
+</header>
+<main>
+  <section id="login" class="card" style="max-width:420px;margin:60px auto">
+    <h2>Sign in</h2>
+    <form id="pwform" autocomplete="on" onsubmit="return false">
+      <label for="user">Username</label>
+      <input id="user" name="username" autocomplete="username">
+      <label for="pass">Password</label>
+      <input id="pass" name="password" type="password" autocomplete="current-password">
+      <label class="mute" style="margin-top:10px"><input id="remember" type="checkbox"> Keep me signed in on this device (30 days)</label>
+      <p id="loginErr" class="down"></p>
+      <button class="btn primary" id="pwBtn" type="submit">Sign in</button>
+      <button class="btn" id="useToken" type="button" style="margin-left:6px">Use admin token instead</button>
+    </form>
+    <div id="tokform" class="hide">
+      <label for="token">Admin token (GETREDIS_ADMIN_TOKEN)</label>
+      <input id="token" type="password" autocomplete="off">
+      <p id="tokErr" class="down"></p>
+      <button class="btn primary" id="loginBtn">Continue</button>
+      <button class="btn" id="usePw" type="button" style="margin-left:6px">Use username and password</button>
+    </div>
+    <p id="firstrun" class="mute hide">No console users yet. Sign in once with the admin token, then create your username and password under <b>Admins</b>.</p>
+  </section>
+
+  <!-- Instances -->
+  <section id="instances" class="hide">
+    <div class="stats" id="istats"></div>
+    <div class="card">
+      <div class="bar" style="margin-bottom:10px">
+        <h2 style="margin:0;flex:1">Instances</h2>
+        <label class="mute" style="margin:0"><input type="checkbox" id="auto"> refresh every 5 s</label>
+        <button class="btn" id="irefresh">Refresh</button>
+      </div>
+      <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Port</th><th>State</th><th>Memory</th><th>Keys</th><th>Clients</th><th>Ops/s</th><th>Hit rate</th><th>Persistence</th></tr></thead>
+      <tbody id="irows"></tbody></table></div>
+      <p id="iempty" class="mute hide">No instances yet. Create the first one below: one per app.</p>
+    </div>
+    <div id="idetail"></div>
+    <div class="card" id="newinst">
+      <h2>New instance</h2>
+      <p class="mute">One Redis server per app, with its own port, password and data. The type sets how it behaves when full and what it keeps on disk.</p>
+      <div class="grid">
+        <div><label for="nname">App name</label><input id="nname" placeholder="getride" maxlength="31" autocomplete="off"></div>
+        <div><label for="nkind">Type</label><select id="nkind"></select></div>
+        <div><label for="nmem">Memory limit (MB)</label><input id="nmem" type="number" min="16" step="16"></div>
+        <div><label for="nport">Port</label><input id="nport" type="number" min="1025" max="65535" placeholder="next free"></div>
+      </div>
+      <p id="nkindhelp" class="mute"></p>
+      <div class="grid">
+        <div><label for="nnote">Note (optional)</label><input id="nnote" placeholder="e.g. BullMQ jobs for get-ride API" maxlength="200"></div>
+        <div><label>&nbsp;</label><label class="mute" style="margin:8px 0 0"><input type="checkbox" id="nts"> Also reachable over Tailscale <span id="ntsip"></span></label></div>
+      </div>
+      <p class="bar"><button class="btn primary" id="nadd">Create instance</button><span id="nmsg" class="mute"></span></p>
+      <div id="nnew"></div>
+    </div>
+  </section>
+
+  <!-- Keys -->
+  <section id="keys" class="hide">
+    <div class="card">
+      <h2>Browse keys</h2>
+      <p class="mute">Read with SCAN in small batches, never KEYS, so browsing does not block the server. Values show the first 100 items or 4 KB. Every value you open is recorded in the audit trail.</p>
+      <div class="grid">
+        <div><label for="kinst">Instance</label><select id="kinst"></select></div>
+        <div><label for="kdb">Database</label><select id="kdb"></select></div>
+        <div style="grid-column:span 2"><label for="kmatch">Match (glob pattern)</label><input id="kmatch" value="*" placeholder="bull:*"></div>
+      </div>
+      <p class="bar"><button class="btn primary" id="kscan">Scan</button><button class="btn hide" id="kmore">Load more</button><span id="kmsg" class="mute"></span></p>
+      <div class="scroll"><table><thead><tr><th>Key</th><th>Type</th><th>Expires in</th></tr></thead><tbody id="krows"></tbody></table></div>
+    </div>
+    <div id="kval"></div>
+  </section>
+
+  <!-- Audit -->
+  <section id="audit" class="hide">
+    <div class="card">
+      <div class="bar" style="margin-bottom:10px"><h2 style="margin:0;flex:1">Audit trail</h2>
+        <select id="ainst" style="width:auto"></select><button class="btn" id="arefresh">Refresh</button></div>
+      <p class="mute">Sign-ins, every change to an instance, passwords made, keys opened or deleted, updates.</p>
+      <div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Instance</th><th>Detail</th></tr></thead><tbody id="aurows"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- Admins -->
+  <section id="admins" class="hide">
+    <div class="card">
+      <h2>Console users</h2>
+      <p class="mute">Each person signs in with their own username and password; the audit trail shows who did what. Entering an existing username changes its role and, if given, its password. The admin token still works as a fallback.</p>
+      <div id="rolehelp" class="mute"></div>
+      <div class="scroll"><table><thead><tr><th>Username</th><th>Role</th><th>Created</th><th>Last sign-in</th><th></th></tr></thead><tbody id="arows"></tbody></table></div>
+      <div class="grid" style="margin-top:10px">
+        <div><label for="auser">Username</label><input id="auser" autocomplete="off" placeholder="e.g. kabeer"></div>
+        <div><label for="apass">Password (10+ characters; blank = keep)</label><input id="apass" type="password" autocomplete="new-password"></div>
+        <div><label for="arole">Role</label><select id="arole"></select></div>
+        <div><label>&nbsp;</label><button class="btn primary" id="aadd">Save user</button></div>
+      </div>
+      <p id="amsg" class="mute"></p>
+    </div>
+  </section>
+
+  <!-- System -->
+  <section id="system" class="hide">
+    <div class="card">
+      <div class="bar" style="margin-bottom:6px"><h2 style="margin:0;flex:1">Health checks</h2><button class="btn" id="drefresh">Run again</button></div>
+      <div id="checks" class="mute">—</div>
+    </div>
+    <div class="card hide" id="syscard">
+      <h2>Update get.redis</h2>
+      <p class="mute">Owners only. Pulls the latest version, installs what changed, checks the new version starts (and rolls back if it does not), then restarts the console. Redis instances keep running: only the console restarts.</p>
+      <p id="sysver"></p>
+      <ul id="syswait"></ul>
+      <p class="bar"><button class="btn" id="syscheck">Check for updates</button><button class="btn primary hide" id="sysgo">Update now</button><span id="sysmsg" class="mute"></span></p>
+    </div>
+    <div class="card">
+      <h2>Changelog</h2>
+      <p class="mute">Every version this console has run: updates from this page and from the terminal are both recorded.</p>
+      <div id="clog"></div>
+    </div>
+  </section>
+
+  <!-- Account -->
+  <section id="account" class="hide">
+    <div class="card" style="max-width:520px">
+      <h2>My account</h2>
+      <p id="myrole" class="mute"></p>
+      <label for="curpw">Current password</label><input id="curpw" type="password" autocomplete="current-password">
+      <label for="newpw">New password (10+ characters)</label><input id="newpw" type="password" autocomplete="new-password">
+      <p><button class="btn primary" id="pwsave">Change password</button> <span id="pwmsg" class="mute"></span></p>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    k === "class" ? e.className = v : k.startsWith("on") ? e.addEventListener(k.slice(2), v) : e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) e.append(k instanceof Node ? k : document.createTextNode(k ?? ""));
+  return e;
+};
+let token = sessionStorage.getItem("getredis_admin") || "";
+const api = async (path, opts = {}) => {
+  const r = await fetch("/admin/api" + path, { ...opts, headers: { ...(token ? { "X-Admin-Token": token } : {}), ...(opts.body ? { "Content-Type": "application/json" } : {}) } });
+  if (r.status === 401) { signOut(); throw new Error("signed out"); }
+  if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch {} throw new Error(m); }
+  return r.status === 204 ? null : r;
+};
+const json = async (path, opts) => { const r = await api(path, opts); return r ? r.json() : null; };
+const send = (method, path, body) => json(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+const pill = (text, cls) => h("span", { class: "pill " + (cls || text) }, text);
+const when = t => t ? new Date(t).toLocaleString() : "";
+const ago = s => s == null ? "" : s < 90 ? `${s}s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`;
+const mb = b => b == null ? "—" : b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : b >= 1024 ? (b / 1024).toFixed(1) + " KB" : b + " bytes";
+const num = n => n == null ? "—" : Number(n).toLocaleString();
+const copyBtn = text => h("button", { class: "btn small", type: "button", onclick: async e => {
+  try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy", 1200); }
+  catch { prompt("Copy:", text); } } }, "Copy");
+
+// --- sign in ---------------------------------------------------------------------------------
+async function signOut() {
+  token = ""; sessionStorage.removeItem("getredis_admin");
+  await fetch("/admin/session/logout", { method: "POST" }).catch(() => {});
+  $("whoami").textContent = ""; stopAuto(); show(false);
+}
+$("logout").onclick = signOut;
+$("useToken").onclick = () => { $("pwform").classList.add("hide"); $("tokform").classList.remove("hide"); $("token").focus(); };
+$("usePw").onclick = () => { $("tokform").classList.add("hide"); $("pwform").classList.remove("hide"); $("user").focus(); };
+$("pwBtn").onclick = async () => {
+  $("loginErr").textContent = "";
+  const r = await fetch("/admin/session/login", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: $("user").value, password: $("pass").value, remember: $("remember").checked }) });
+  if (!r.ok) { $("loginErr").textContent = (await r.json().catch(() => ({}))).detail || "sign-in failed"; return; }
+  $("pass").value = ""; token = ""; sessionStorage.removeItem("getredis_admin"); show(true);
+};
+const tokenLogin = async () => {
+  $("tokErr").textContent = "";
+  const t = $("token").value.trim();
+  const r = await fetch("/admin/session/me", { headers: { "X-Admin-Token": t } });
+  const m = await r.json();
+  if (!m.username) { $("tokErr").textContent = "That token is not right."; return; }
+  token = t; sessionStorage.setItem("getredis_admin", t); $("token").value = ""; show(true);
+};
+$("loginBtn").onclick = tokenLogin;
+$("token").addEventListener("keydown", e => { if (e.key === "Enter") tokenLogin(); });
+
+const TABS = ["instances", "keys", "audit", "admins", "system", "account"];
+const TAB_PERM = { instances: "instances.view", keys: "keys.view", audit: "audit.view", admins: "admins.manage", system: "instances.view" };
+let me = { permissions: [] };
+const may = p => me.permissions.includes(p);
+async function loadMe() {
+  const r = await fetch("/admin/session/me", { headers: token ? { "X-Admin-Token": token } : {} });
+  me = await r.json();
+  for (const b of $("nav").children) {
+    const t = b.dataset.tab;
+    b.classList.toggle("hide", t === "account" ? !me.username || me.username === "token" : !may(TAB_PERM[t]));
+  }
+  $("newinst").classList.toggle("hide", !may("instances.manage"));
+  $("whoami").textContent = me.username ? `${me.username} (${me.role})` : "";
+  return me;
+}
+async function show(authed) {
+  $("login").classList.toggle("hide", authed);
+  for (const id of ["nav", "logout"]) $(id).classList.toggle("hide", !authed);
+  for (const id of TABS) $(id).classList.add("hide");
+  if (!authed) return;
+  await loadMe();
+  tab(["instances", "audit", "admins"].find(t => may(TAB_PERM[t])) || "account");
+}
+function tab(name) {
+  for (const b of $("nav").children) b.classList.toggle("on", b.dataset.tab === name);
+  for (const id of TABS) $(id).classList.toggle("hide", id !== name);
+  if (name !== "instances") stopAuto();
+  if (name === "instances") loadInstances();
+  if (name === "keys") loadKeyInstances();
+  if (name === "audit") loadAudit();
+  if (name === "admins") loadAdmins();
+  if (name === "system") { loadDoctor(); loadChanges(); }
+  if (name === "account") $("myrole").textContent = `Signed in as ${me.username} · role ${me.role}.`;
+}
+for (const b of $("nav").children) b.onclick = () => tab(b.dataset.tab);
+
+// --- instances --------------------------------------------------------------------------------
+let inst = { items: [], profiles: {}, can: {} }, openName = null, timer = null;
+function stopAuto() { clearInterval(timer); timer = null; $("auto").checked = false; }
+$("auto").onchange = () => { clearInterval(timer); timer = $("auto").checked ? setInterval(() => loadInstances(true), 5000) : null; };
+$("irefresh").onclick = () => loadInstances();
+
+function stateOf(i) {
+  if (!i.enabled) return ["stopped", "stopped"];
+  if (!i.live?.up) return ["down", "down"];
+  if (i.live.loading) return ["loading", "warn"];
+  return ["up", "up"];
+}
+function meter(used, max) {
+  if (!max) return h("div", { class: "meter" });
+  const pct = Math.min(100, used / max * 100);
+  return h("div", { class: "meter", title: `${pct.toFixed(0)}%` }, h("i", { class: pct > 90 ? "full" : pct > 75 ? "hi" : "", style: `width:${pct}%` }));
+}
+function persistence(i) {
+  if (!i.live?.up) return i.kind === "cache" ? "none" : "AOF + snapshots";
+  if (i.kind === "cache") return i.live.aof_enabled ? h("span", { class: "warn" }, "AOF on?") : "none";
+  const okAof = i.live.aof_last_write_status === "ok" || i.live.aof_last_write_status == null;
+  const okRdb = i.live.rdb_last_bgsave_status === "ok" || i.live.rdb_last_bgsave_status == null;
+  return h("span", { class: okAof && okRdb ? "" : "down" }, `AOF ${okAof ? "ok" : "FAILED"} · saved ${ago(i.live.rdb_last_save_time ? Math.round(Date.now() / 1000 - i.live.rdb_last_save_time) : null)} ago`);
+}
+async function loadInstances(quiet) {
+  try { inst = await json("/instances"); } catch (e) { if (!quiet) $("iempty").textContent = e.message; return; }
+  const up = inst.items.filter(i => i.live?.up).length, keys = inst.items.reduce((a, i) => a + (i.live?.keys || 0), 0);
+  const b = inst.budget;
+  $("istats").replaceChildren(
+    h("div", { class: "stat" }, h("b", {}, `${up} / ${inst.items.length}`), h("span", { class: "mute" }, "instances up")),
+    h("div", { class: "stat" }, h("b", {}, num(keys)), h("span", { class: "mute" }, "keys")),
+    h("div", { class: "stat" }, h("b", {}, `${num(b.used_mb)} MB`), h("span", { class: "mute" }, `of ${num(b.budget_mb)} MB budget`), meter(b.used_mb, b.budget_mb)),
+    h("div", { class: "stat" }, h("b", {}, inst.next_port), h("span", { class: "mute" }, "next port")));
+  $("irows").replaceChildren(...inst.items.map(i => {
+    const [st, cls] = stateOf(i), L = i.live || {};
+    return h("tr", { class: "row" + (i.name === openName ? " sel" : ""), "data-name": i.name, onclick: () => openInstance(i.name) },
+      h("td", {}, h("b", {}, i.name), i.note ? h("div", { class: "mute" }, i.note) : ""),
+      h("td", {}, pill(i.kind)), h("td", { class: "mono nowrap" }, String(i.port)),
+      h("td", {}, pill(st, cls)),
+      h("td", { class: "nowrap" }, `${L.used_memory_human || "—"} / ${i.maxmemory_mb} MB`, meter(L.used_memory, L.maxmemory)),
+      h("td", {}, num(L.keys)), h("td", {}, num(L.clients)), h("td", {}, num(L.ops_per_sec)),
+      h("td", {}, L.hit_rate == null ? "—" : (L.hit_rate * 100).toFixed(1) + "%"),
+      h("td", { class: "mute" }, persistence(i)));
+  }));
+  $("iempty").classList.toggle("hide", inst.items.length > 0);
+  const kinds = Object.entries(inst.profiles);
+  if (!$("nkind").options.length) {
+    $("nkind").replaceChildren(...kinds.map(([k]) => h("option", { value: k }, k)));
+    $("nkind").value = "queue"; kindHelp();
+  }
+  $("nts").disabled = !inst.tailscale_ip;
+  $("ntsip").textContent = inst.tailscale_ip ? `(${inst.tailscale_ip})` : "(set GETREDIS_TAILSCALE_IP first)";
+  $("nport").placeholder = `next free (${inst.next_port})`;
+  if (openName && !quiet) openInstance(openName);
+}
+function kindHelp() {
+  const p = inst.profiles[$("nkind").value]; if (!p) return;
+  $("nkindhelp").textContent = `${p.label}. Policy ${p.policy}.`;
+  $("nmem").placeholder = p.default_mb;
+}
+$("nkind").onchange = kindHelp;
+
+function urlRows(urls) {
+  return Object.entries(urls).map(([k, v]) => h("div", { class: "url" }, h("span", { class: "mute" }, k === "local" ? "On this Mac" : k === "docker" ? "Docker app" : "Tailscale"),
+    h("span", { class: "mono" }, v), copyBtn(v)));
+}
+function secretBox(title, data, user) {
+  const env = user === "monitor" ? `REDIS_USER=monitor REDIS_PASSWORD=${data.password}` : `REDIS_URL=${data.urls?.local || ""}`;
+  return h("div", { class: "card once" },
+    h("h2", {}, title),
+    h("p", { class: "warn" }, "Copy these now: the password is shown only this once. It is not stored anywhere (only its hash), so a lost password can only be replaced."),
+    h("div", { class: "url" }, h("span", { class: "mute" }, "User"), h("span", { class: "mono" }, user), h("span")),
+    h("div", { class: "url" }, h("span", { class: "mute" }, "Password"), h("span", { class: "mono" }, data.password), copyBtn(data.password)),
+    ...urlRows(data.urls),
+    h("div", { class: "url" }, h("span", { class: "mute" }, user === "monitor" ? "Exporter" : ".env line"), h("span", { class: "mono" }, env), copyBtn(env)),
+    h("p", {}, h("button", { class: "btn", onclick: e => e.target.closest(".card").remove() }, "I have saved it")));
+}
+$("nadd").onclick = async () => {
+  const body = { name: $("nname").value.trim().toLowerCase(), kind: $("nkind").value, tailscale: $("nts").checked, note: $("nnote").value.trim() };
+  if ($("nmem").value) body.maxmemory_mb = +$("nmem").value;
+  if ($("nport").value) body.port = +$("nport").value;
+  $("nmsg").textContent = "Creating and starting…"; $("nadd").disabled = true;
+  try {
+    const r = await send("POST", "/instances", body);
+    $("nmsg").textContent = `✓ ${r.name} is running on port ${r.port}.`;
+    $("nnew").replaceChildren(
+      secretBox(`App password for ${r.name}`, { password: r.app_password, urls: r.urls }, r.name),
+      secretBox(`Monitoring password for ${r.name} (read only, for redis_exporter)`, { password: r.monitor_password, urls: r.monitor_urls }, "monitor"));
+    for (const id of ["nname", "nmem", "nport", "nnote"]) $(id).value = "";
+    $("nts").checked = false;
+    loadInstances(true);
+  } catch (e) { $("nmsg").textContent = "✗ " + e.message; }
+  finally { $("nadd").disabled = false; }
+};
+
+async function openInstance(name) {
+  openName = name;
+  for (const tr of $("irows").children) tr.classList.toggle("sel", tr.dataset.name === name);
+  let d;
+  try { d = await json("/instances/" + encodeURIComponent(name)); } catch (e) { $("idetail").replaceChildren(h("div", { class: "card down" }, e.message)); return; }
+  const L = d.live || {}, [st, cls] = stateOf(d), can = d.can;
+  const msg = h("span", { class: "mute" });
+  const doAct = async (path, label, opts) => {
+    msg.textContent = label + "…";
+    try { const r = await send("POST", `/instances/${name}/${path}`, opts); msg.textContent = "✓ done"; return r; }
+    catch (e) { msg.textContent = "✗ " + e.message; throw e; }
+    finally { loadInstances(true); }
+  };
+  const rotated = h("div");
+  const rotate = async which => {
+    if (!confirm(which === "app"
+      ? `Make a new password for the app user "${name}"? The old one stops working at once: update REDIS_URL in the app and restart it.`
+      : "Make a new password for the monitoring user? Update your exporter with it.")) return;
+    try { const r = await doAct("rotate/password", "Making a new password", { which }); rotated.replaceChildren(secretBox(`New ${which === "app" ? "app" : "monitoring"} password for ${name}`, r, r.user)); } catch {}
+  };
+  const actions = h("div", { class: "bar" },
+    can["instances.manage"] && !d.enabled ? h("button", { class: "btn primary", onclick: () => doAct("start", "Starting").then(() => openInstance(name)).catch(() => {}) }, "Start") : "",
+    can["instances.manage"] && d.enabled ? h("button", { class: "btn", onclick: () => confirm(`Restart ${name}? Connected apps reconnect after a few seconds.`) && doAct("restart", "Restarting").then(() => openInstance(name)).catch(() => {}) }, "Restart") : "",
+    can["instances.manage"] && d.enabled ? h("button", { class: "btn", onclick: () => confirm(`Stop ${name}? Its apps lose Redis until you start it again, and it stays stopped after a reboot.`) && doAct("stop", "Stopping").then(() => openInstance(name)).catch(() => {}) }, "Stop") : "",
+    can["credentials.rotate"] ? h("button", { class: "btn", onclick: () => rotate("app") }, "New app password") : "",
+    can["credentials.rotate"] ? h("button", { class: "btn", onclick: () => rotate("monitor") }, "New monitoring password") : "",
+    can["keys.view"] ? h("button", { class: "btn", onclick: () => { tab("keys"); setTimeout(() => { $("kinst").value = name; keyDbs(); }, 50); } }, "Browse keys") : "",
+    can["instances.delete"] ? h("button", { class: "btn danger", onclick: () => deleteInstance(name) }, "Delete…") : "",
+    msg);
+
+  const memIn = h("input", { type: "number", min: 16, step: 16, value: d.maxmemory_mb });
+  const noteIn = h("input", { value: d.note || "", maxlength: 200 });
+  const tsIn = h("input", { type: "checkbox", disabled: !inst.tailscale_ip });
+  tsIn.checked = d.tailscale;
+  const settingsMsg = h("span", { class: "mute" });
+  const settings = can["instances.manage"] ? h("div", {},
+    h("h3", {}, "Settings"),
+    h("div", { class: "grid" },
+      h("div", {}, h("label", {}, "Memory limit (MB, applied live)"), memIn),
+      h("div", {}, h("label", {}, "Note"), noteIn),
+      h("div", {}, h("label", {}, "Tailscale (restarts the instance)"), h("label", { class: "mute", style: "margin:8px 0 0" }, tsIn, inst.tailscale_ip ? ` listen on ${inst.tailscale_ip} too` : " set GETREDIS_TAILSCALE_IP first"))),
+    h("p", { class: "bar" }, h("button", { class: "btn primary", onclick: async () => {
+      const body = {};
+      if (+memIn.value !== d.maxmemory_mb) body.maxmemory_mb = +memIn.value;
+      if (noteIn.value !== (d.note || "")) body.note = noteIn.value;
+      if (tsIn.checked !== d.tailscale) body.tailscale = tsIn.checked;
+      if (!Object.keys(body).length) { settingsMsg.textContent = "Nothing changed."; return; }
+      settingsMsg.textContent = "Saving…";
+      try { const r = await send("PATCH", "/instances/" + name, body); settingsMsg.textContent = "✓ " + (r.changed.join(", ") || "saved"); loadInstances(); }
+      catch (e) { settingsMsg.textContent = "✗ " + e.message; }
+    } }, "Save settings"), settingsMsg)) : "";
+
+  const kv = (k, v) => [h("dt", {}, k), h("dd", {}, v ?? "—")];
+  $("idetail").replaceChildren(h("div", { class: "card" },
+    h("div", { class: "bar" }, h("h2", { style: "margin:0;flex:1" }, d.name, " ", pill(d.kind), " ", pill(st, cls)),
+      h("button", { class: "btn small", onclick: () => { openName = null; $("idetail").replaceChildren(); loadInstances(true); } }, "Close")),
+    d.note ? h("p", { class: "mute" }, d.note) : "",
+    h("p", {}, actions), rotated,
+    h("h3", {}, "Connect"),
+    h("p", { class: "mute" }, "Replace <password> with the app password shown when it was made (or make a new one). Docker apps on this Mac use the second address; see the ", h("a", { href: "/guide", target: "_blank" }, "connection guide"), " for BullMQ, Sidekiq, Celery and others."),
+    ...urlRows(d.urls),
+    h("div", { class: "grid" },
+      h("div", {}, h("h3", {}, "Live"), h("dl", {},
+        kv("Redis", L.version), kv("Up for", ago(L.uptime_seconds)), kv("Memory", `${L.used_memory_human || "—"} of ${d.maxmemory_mb} MB (peak ${L.used_memory_peak_human || "—"})`),
+        kv("Fragmentation", L.fragmentation), kv("Keys", `${num(L.keys)} (${num(L.expires)} with expiry)`),
+        kv("Clients", `${num(L.clients)} (${num(L.blocked_clients)} blocked)`), kv("Ops/s", num(L.ops_per_sec)),
+        kv("Hit rate", L.hit_rate == null ? null : (L.hit_rate * 100).toFixed(1) + "%"),
+        kv("Evicted / expired", `${num(L.evicted_keys)} / ${num(L.expired_keys)}`),
+        kv("Last snapshot", L.rdb_last_save_time ? `${when(L.rdb_last_save_time * 1000)} (${L.rdb_last_bgsave_status})` : null),
+        kv("AOF", L.aof_enabled ? `on · last write ${L.aof_last_write_status}` : "off"),
+        L.error ? kv("Error", h("span", { class: "down" }, L.error)) : [])),
+      h("div", {}, h("h3", {}, "Setup"), h("dl", {},
+        kv("Port", d.port), kv("Policy", d.policy), kv("Memory limit", `${d.maxmemory_mb} MB`),
+        kv("Tailscale", d.tailscale ? "on" : "off"), kv("Service", `${d.service.supervisor} · ${d.service.running ? "running" : "not running"}`),
+        kv("Users", h("span", { class: "mono" }, `${d.name} (app) · monitor (read only) · console (this page)`)),
+        kv("Created", `${when(d.created_at)} by ${d.created_by || "?"}`)))),
+    settings,
+    d.clients?.length ? h("div", {}, h("h3", {}, `Connected clients (${d.clients.length})`), h("div", { class: "scroll" }, h("table", {},
+      h("thead", {}, h("tr", {}, ...["Address", "User", "Name", "DB", "Connected", "Idle", "Last command"].map(t => h("th", {}, t)))),
+      h("tbody", {}, ...d.clients.map(c => h("tr", {}, h("td", { class: "mono" }, c.addr), h("td", {}, c.user), h("td", {}, c.name),
+        h("td", {}, c.db), h("td", {}, ago(c.age)), h("td", {}, ago(c.idle)), h("td", { class: "mono" }, c.cmd))))))) : "",
+    h("h3", {}, "Slow log (slower than 10 ms)"),
+    d.slowlog?.length ? h("div", { class: "scroll" }, h("table", {},
+      h("thead", {}, h("tr", {}, ...["When", "Took", "Command", "Client"].map(t => h("th", {}, t)))),
+      h("tbody", {}, ...d.slowlog.map(s => h("tr", {}, h("td", { class: "nowrap" }, when(s.at * 1000)), h("td", {}, `${(s.micros / 1000).toFixed(1)} ms`),
+        h("td", { class: "mono" }, s.command), h("td", { class: "mono" }, s.client || ""))))))
+      : h("p", { class: "mute" }, "Nothing slow recorded."),
+    h("details", {}, h("summary", { class: "mute" }, "Config file (written by the console)"), h("pre", {}, d.conf)),
+    h("details", {}, h("summary", { class: "mute" }, "Server log (last 40 lines)"), h("pre", {}, d.log || "empty")),
+    d.audit?.length ? h("details", {}, h("summary", { class: "mute" }, `History (${d.audit.length})`), auditTable(d.audit, false)) : ""));
+}
+async function deleteInstance(name) {
+  const typed = prompt(`Delete ${name}? Its apps lose Redis.\nIts data is moved to data/deleted/ (kept) unless you tick erase on the next step.\n\nType the name to confirm:`);
+  if (typed !== name) return;
+  const erase = confirm("Also ERASE its data for good?\n\nOK = erase the data · Cancel = keep a copy in data/deleted/");
+  try {
+    const r = await json(`/instances/${name}?confirm=${encodeURIComponent(typed)}&erase_data=${erase}`, { method: "DELETE" });
+    alert(r.data_kept_in ? `Deleted. Data kept in ${r.data_kept_in}` : "Deleted. Data erased.");
+    openName = null; $("idetail").replaceChildren(); loadInstances();
+  } catch (e) { alert(e.message); }
+}
+
+// --- keys -----------------------------------------------------------------------------------
+let kcursor = 0;
+async function loadKeyInstances() {
+  try { if (!inst.items.length) inst = await json("/instances"); } catch {}
+  const cur = $("kinst").value;
+  $("kinst").replaceChildren(...inst.items.map(i => h("option", { value: i.name }, `${i.name} (${i.kind}, ${i.port})`)));
+  if (cur) $("kinst").value = cur;
+  keyDbs();
+}
+function keyDbs() {
+  const i = inst.items.find(x => x.name === $("kinst").value);
+  const ks = i?.live?.keyspace || {};
+  const cur = $("kdb").value || "0";
+  $("kdb").replaceChildren(...Array.from({ length: 16 }, (_, n) => h("option", { value: n }, `db${n}` + (ks["db" + n] ? ` · ${num(ks["db" + n].keys)} keys` : ""))));
+  $("kdb").value = cur;
+  $("krows").replaceChildren(); $("kval").replaceChildren(); $("kmore").classList.add("hide"); $("kmsg").textContent = "";
+}
+$("kinst").onchange = keyDbs;
+async function scanKeys(more) {
+  if (!$("kinst").value) { $("kmsg").textContent = "No instance yet."; return; }
+  if (!more) { kcursor = 0; $("krows").replaceChildren(); $("kval").replaceChildren(); }
+  $("kmsg").textContent = "Scanning…";
+  try {
+    const q = new URLSearchParams({ db: $("kdb").value, cursor: kcursor, match: $("kmatch").value || "*" });
+    const r = await json(`/instances/${$("kinst").value}/keys?` + q);
+    kcursor = r.cursor;
+    for (const k of r.items) $("krows").append(h("tr", { class: "row", onclick: () => openKey(k.id) },
+      h("td", { class: "mono" }, k.key), h("td", {}, k.type), h("td", { class: "mute" }, k.ttl_ms < 0 ? "never" : ago(Math.round(k.ttl_ms / 1000)))));
+    $("kmore").classList.toggle("hide", kcursor === 0);
+    $("kmsg").textContent = `${$("krows").children.length} key(s) shown` + (kcursor === 0 ? " · end of scan" : "");
+  } catch (e) { $("kmsg").textContent = "✗ " + e.message; }
+}
+$("kscan").onclick = () => scanKeys(false);
+$("kmore").onclick = () => scanKeys(true);
+$("kmatch").addEventListener("keydown", e => { if (e.key === "Enter") scanKeys(false); });
+async function openKey(id) {
+  const name = $("kinst").value, dbn = $("kdb").value;
+  let v;
+  try { v = await json(`/instances/${name}/key?` + new URLSearchParams({ db: dbn, id })); } catch (e) { $("kval").replaceChildren(h("div", { class: "card down" }, e.message)); return; }
+  let body;
+  if (v.missing) body = h("p", { class: "mute" }, "This key no longer exists.");
+  else if (v.type === "string") body = h("pre", {}, prettyMaybe(v.value));
+  else if (v.items) body = h("pre", {}, v.items.map((x, n) => `${n}) ${x}`).join("\n"));
+  else if (v.fields) body = h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Field"), h("th", {}, "Value"))),
+    h("tbody", {}, ...v.fields.map(([f, x]) => h("tr", {}, h("td", { class: "mono" }, f), h("td", { class: "mono" }, x))))));
+  else if (v.scored) body = h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Member"), h("th", {}, "Score"))),
+    h("tbody", {}, ...v.scored.map(([m, s]) => h("tr", {}, h("td", { class: "mono" }, m), h("td", {}, s))))));
+  else if (v.entries) body = h("pre", {}, v.entries.map(([eid, f]) => `${eid}  ${JSON.stringify(f)}`).join("\n"));
+  else body = h("p", { class: "mute" }, v.note || "");
+  const can = inst.can || {};
+  $("kval").replaceChildren(h("div", { class: "card" },
+    h("div", { class: "bar" }, h("h2", { class: "mono", style: "margin:0;flex:1" }, v.key),
+      can["keys.delete"] && !v.missing ? h("button", { class: "btn danger", onclick: async () => {
+        if (!confirm(`Delete key ${v.key}? This cannot be undone.`)) return;
+        try { await json(`/instances/${name}/key?` + new URLSearchParams({ db: dbn, id }), { method: "DELETE" }); $("kval").replaceChildren(h("p", { class: "mute card" }, "Deleted.")); scanKeys(false); }
+        catch (e) { alert(e.message); }
+      } }, "Delete key") : ""),
+    h("p", { class: "mute" }, `${v.type} · ${v.length != null ? num(v.length) + (v.type === "string" ? " bytes" : " items") : ""} · ` +
+      `${v.ttl_ms < 0 ? "no expiry" : "expires in " + ago(Math.round(v.ttl_ms / 1000))} · ${v.memory_bytes != null ? mb(v.memory_bytes) + " in memory" : ""}` +
+      (v.truncated ? " · preview only (first part)" : "") + (v.note ? " · " + v.note : "")),
+    body));
+  $("kval").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function prettyMaybe(s) { try { const j = JSON.parse(s); if (typeof j === "object") return JSON.stringify(j, null, 2); } catch {} return s; }
+
+// --- audit ----------------------------------------------------------------------------------
+function auditTable(rows, withInstance = true) {
+  return h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "When"), h("th", {}, "Who"), h("th", {}, "What"), withInstance ? h("th", {}, "Instance") : "", h("th", {}, "Detail"))),
+    h("tbody", {}, ...rows.map(a => h("tr", {}, h("td", { class: "nowrap" }, when(a.at)), h("td", {}, a.actor), h("td", {}, a.action),
+      withInstance ? h("td", {}, a.instance || "") : "", h("td", { class: "mono" }, a.detail || ""))))));
+}
+async function loadAudit() {
+  const cur = $("ainst").value;
+  try { if (!inst.items.length) inst = await json("/instances"); } catch {}
+  $("ainst").replaceChildren(h("option", { value: "" }, "All"), ...inst.items.map(i => h("option", { value: i.name }, i.name)));
+  $("ainst").value = cur;
+  try {
+    const r = await json("/audit?" + new URLSearchParams(cur ? { instance: cur } : {}));
+    $("aurows").replaceChildren(...r.items.map(a => h("tr", {}, h("td", { class: "nowrap" }, when(a.at)), h("td", {}, a.actor), h("td", {}, a.action),
+      h("td", {}, a.instance || ""), h("td", { class: "mono" }, a.detail || ""))));
+  } catch (e) { $("aurows").replaceChildren(h("tr", {}, h("td", { colspan: 5 }, e.message))); }
+}
+$("ainst").onchange = loadAudit;
+$("arefresh").onclick = loadAudit;
+
+// --- console users --------------------------------------------------------------------------
+async function loadAdmins() {
+  try {
+    const [roles, admins] = await Promise.all([json("/roles"), json("/admins")]);
+    $("arole").replaceChildren(...Object.keys(roles.roles).map(r => h("option", { value: r }, r)));
+    $("arole").value = "viewer";
+    $("rolehelp").replaceChildren(h("ul", {}, Object.values(roles.roles).map(r => h("li", {}, r.label))));
+    $("arows").replaceChildren(...admins.items.map(a => h("tr", {},
+      h("td", {}, h("b", {}, a.username)), h("td", {}, a.role), h("td", {}, when(a.created_at)), h("td", {}, when(a.last_login_at) || "never"),
+      h("td", { class: "acts" },
+        h("button", { class: "btn small", onclick: () => { $("auser").value = a.username; $("arole").value = a.role; $("apass").focus(); } }, "Edit"),
+        h("button", { class: "btn small danger", onclick: async () => {
+          if (!confirm(`Remove ${a.username}? They are signed out at once.`)) return;
+          try { await api("/admins/" + encodeURIComponent(a.username), { method: "DELETE" }); loadAdmins(); } catch (e) { $("amsg").textContent = e.message; }
+        } }, "Remove")))));
+  } catch (e) { $("amsg").textContent = e.message; }
+}
+$("aadd").onclick = async () => {
+  const body = { username: $("auser").value.trim(), role: $("arole").value };
+  if ($("apass").value) body.password = $("apass").value;
+  try { const r = await send("POST", "/admins", body); $("amsg").textContent = `✓ ${r.username} (${r.role}) ${r.changed ? "changed" : "created"}.`; $("apass").value = ""; $("auser").value = ""; loadAdmins(); loadMe(); }
+  catch (e) { $("amsg").textContent = "✗ " + e.message; }
+};
+
+// --- account ----------------------------------------------------------------------------------
+$("pwsave").onclick = async () => {
+  const r = await fetch("/admin/session/password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ current: $("curpw").value, new: $("newpw").value }) });
+  const j = await r.json().catch(() => ({}));
+  $("pwmsg").textContent = r.ok ? "✓ Changed." : "✗ " + (typeof j.detail === "string" ? j.detail : "at least 10 characters");
+  if (r.ok) { $("curpw").value = ""; $("newpw").value = ""; }
+};
+
+// --- system ---------------------------------------------------------------------------------
+async function loadDoctor() {
+  $("checks").textContent = "Checking…";
+  try {
+    const r = await json("/doctor");
+    $("checks").replaceChildren(...r.checks.map(c => h("div", { class: "check" },
+      h("span", { class: c.ok === true ? "pass" : c.ok === false ? "fail" : "info" }, c.ok === true ? "✓" : c.ok === false ? "✗" : "•"),
+      h("b", {}, c.name), h("span", { class: "mute" }, c.detail))));
+  } catch (e) { $("checks").textContent = e.message; }
+}
+$("drefresh").onclick = loadDoctor;
+const short = c => h("code", {}, c || "?");
+function changeList(changes) {
+  return h("ul", {}, (changes || []).map(c => h("li", {}, h("b", {}, c.subject), " ", h("span", { class: "mute" }, `${c.commit} · ${when(c.date)}`),
+    c.details ? h("details", {}, h("summary", { class: "mute" }, "details"), h("pre", {}, c.details)) : "")));
+}
+async function loadChanges() {
+  $("syscard").classList.toggle("hide", !may("system.update"));
+  try {
+    const r = await json("/changelog");
+    $("sysver").replaceChildren("Running ", short(r.current.commit), r.current.subject ? ` · ${r.current.subject}` : "", r.current.date ? ` · ${when(r.current.date)}` : "");
+    $("clog").replaceChildren(...(r.entries.length ? r.entries.map(e => h("div", { style: "margin-bottom:12px" },
+      h("div", {}, h("b", {}, when(e.at)), " ", e.status === "failed" ? pill("failed", "down") : pill("updated", "up"), " ",
+        e.from ? [short(e.from), " → "] : "", short(e.to), h("span", { class: "mute" }, ` · ${e.how || ""}${e.by ? " by " + e.by : ""}`)),
+      e.error ? h("pre", {}, e.error) : "", changeList(e.changes))) : [h("p", { class: "mute" }, "Nothing recorded yet.")]));
+  } catch (e) { $("clog").textContent = e.message; }
+}
+$("syscheck").onclick = async () => {
+  $("sysmsg").textContent = "Checking…"; $("sysgo").classList.add("hide");
+  try {
+    const s = await json("/system");
+    $("syswait").replaceChildren(...(s.waiting || []).map(c => h("li", {}, h("b", {}, c.subject), " ", h("span", { class: "mute" }, `${c.commit} · ${when(c.date)}`))));
+    $("sysmsg").textContent = s.updatable ? `${s.waiting.length} change(s) waiting.` : (s.reason || "Up to date.");
+    $("sysgo").classList.toggle("hide", !s.updatable);
+  } catch (e) { $("sysmsg").textContent = e.message; }
+};
+$("sysgo").onclick = async () => {
+  if (!confirm("Update now? The console restarts (a few seconds); Redis instances keep running.")) return;
+  $("sysmsg").textContent = "Updating…"; $("sysgo").disabled = true;
+  try {
+    const r = await send("POST", "/system/update");
+    $("sysmsg").textContent = `✓ ${r.from} → ${r.to}. Restarting…`;
+    for (let i = 0; i < 30; i++) { await new Promise(res => setTimeout(res, 2000)); try { if ((await fetch("/health")).ok) { location.reload(); return; } } catch {} }
+  } catch (e) { $("sysmsg").textContent = "✗ " + e.message; }
+  finally { $("sysgo").disabled = false; }
+};
+
+// --- start --------------------------------------------------------------------------------------
+fetch("/admin/session/me", { headers: token ? { "X-Admin-Token": token } : {} }).then(r => r.json()).then(m => {
+  if (m.username) show(true);
+  if (!m.admins_exist) { $("firstrun").classList.remove("hide"); $("useToken").click(); }
+}).catch(() => {});
+</script>
+</body>
+</html>

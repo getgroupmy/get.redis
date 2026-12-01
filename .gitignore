@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# instance configs, ACL files (password hashes), Redis data, logs, the console database
+data/
+.env
+server.log
+.DS_Store
