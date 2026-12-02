@@ -54,7 +54,7 @@ REDIS="$(envval GETREDIS_REDIS_SERVER "$BREW/bin/redis-server")"
 DATA="$(envval GETREDIS_DATA_DIR "$REPO/data")"
 case "$DATA" in /*) ;; *) DATA="$REPO/${DATA#./}" ;; esac
 case "$DATA$ME$REDIS" in *[\&\<\>\"\']*) echo "Paths with & < > or quotes are not supported: $DATA"; exit 1 ;; esac
-PORT="$(envval GETREDIS_CONSOLE_PORT 8090)"
+PORT="$(envval GETREDIS_CONSOLE_PORT 8095)"
 mkdir -p "$DATA/logs"
 
 if "$BREW/bin/brew" services list 2>/dev/null | grep -E '^redis\s+started' >/dev/null; then

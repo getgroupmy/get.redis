@@ -57,7 +57,7 @@ Then install the services (asks for your Mac password once):
 ./scripts/install_service.sh
 ```
 
-Open `http://localhost:8090/admin` on the Mac mini, choose **Use admin token instead**, paste
+Open `http://localhost:8095/admin` on the Mac mini, choose **Use admin token instead**, paste
 `GETREDIS_ADMIN_TOKEN`, and create your own user under **Admins** with the role **owner**. From then
 on, sign in with your username and password. Or create the first owner from the terminal:
 
@@ -67,9 +67,9 @@ on, sign in with your username and password. Or create the first owner from the 
 
 ## redis.getcdn.link (Cloudflare tunnel)
 
-The console listens on `127.0.0.1:8090`. The simplest way to publish it is the tunnel that
+The console listens on `127.0.0.1:8095`. The simplest way to publish it is the tunnel that
 already serves get.ekyc: in Cloudflare **Zero Trust → Networks → Tunnels →** that tunnel **→
-Public hostnames → Add**, set `redis.getcdn.link` → `http://localhost:8090`. If you want a separate
+Public hostnames → Add**, set `redis.getcdn.link` → `http://localhost:8095`. If you want a separate
 tunnel instead, `install_service.sh` asks for its token and installs it as a service, as get.ekyc does.
 
 Recommended: put a **Cloudflare Access** policy (your email) in front of `redis.getcdn.link`. The

@@ -40,7 +40,7 @@ tests/             pytest against real redis-server processes
   Tailscale on (the `-` makes the address optional, so a Tailscale outage cannot stop Redis).
   Never `0.0.0.0`. `protected-mode yes`.
 - Only the console goes through the Cloudflare tunnel. Redis ports are never published.
-- The console listens on 127.0.0.1:8090 and is internet-facing through the tunnel: keep the
+- The console listens on 127.0.0.1:8095 and is internet-facing through the tunnel: keep the
   sign-in throttle, `SameSite=Strict` cookie, CSP / `X-Frame-Options: DENY` headers.
 
 ### Workload profiles (`instances.PROFILES`)
@@ -101,5 +101,5 @@ SHA-256 hash the ACL file uses. They can be replaced (`rotate`), never recovered
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q
-GETREDIS_SUPERVISOR=process .venv/bin/uvicorn app.main:app --port 8090   # needs .env
+GETREDIS_SUPERVISOR=process .venv/bin/uvicorn app.main:app --port 8095   # needs .env
 ```
