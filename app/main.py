@@ -52,7 +52,8 @@ app.include_router(session.router)
 @app.get("/health", tags=["system"])
 def health():
     """Liveness for the tunnel / monitoring. Says nothing about instances to anonymous callers."""
-    return {"status": "ok" if not _startup["problems"] else "degraded"}
+    # "service" lets installers and the tunnel check tell this console from other apps on the Mac.
+    return {"service": "get.redis", "status": "ok" if not _startup["problems"] else "degraded"}
 
 
 @app.get("/", include_in_schema=False)

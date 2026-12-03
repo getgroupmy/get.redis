@@ -17,7 +17,7 @@ def jobs(client):
 
 
 def test_health_and_pages(client):
-    assert client.get("/health").json()["status"] == "ok"
+    assert client.get("/health").json() == {"service": "get.redis", "status": "ok"}
     page = client.get("/admin")
     assert page.status_code == 200 and page.headers["x-frame-options"] == "DENY"
     assert "frame-ancestors 'none'" in page.headers["content-security-policy"]

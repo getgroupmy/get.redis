@@ -76,9 +76,19 @@ sudo install -o root -g wheel -m 440 "$tmp" "$SUDOERS"
 rm -f "$tmp"
 echo "✓ Instance helper installed ($HELPER; your user may run it without a password)"
 
-# A console started by hand would hold the port.
-pkill -f "uvicorn app.main:app" 2>/dev/null || true
+# Free the port of an earlier get.redis console: the service, or one started by hand from this
+# folder's virtualenv. Never a bare "uvicorn app.main:app": get.ekyc and get.ocr run under that too.
+stop "$APP"
+pkill -f "$REPO/.venv/bin/" 2>/dev/null || true
 sleep 1
+# Anything still listening on the port belongs to another service: refuse instead of taking turns with it.
+if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "✗ Port $PORT is already used by another program:"
+  lsof -nP -iTCP:"$PORT" -sTCP:LISTEN | sed 's/^/    /'
+  echo "  (8080 is get.ekyc and 8090 is get.ocr on the Mac mini.) Pick a free port and run this again, e.g.:"
+  echo "    echo \"GETREDIS_CONSOLE_PORT=8095\" >> $REPO/.env && $0"
+  exit 1
+fi
 
 install_plist() {  # $1 label, $2 plist body
   local t; t="$(mktemp)"
@@ -178,8 +188,9 @@ fi
 
 printf "Waiting for the console"
 for _ in $(seq 1 30); do
-  if curl -fs "localhost:$PORT/health" >/dev/null; then
-    echo; curl -s "localhost:$PORT/health"; echo
+  # Only get.redis's own answer counts, never just any service answering on the port.
+  if H="$(curl -fs "localhost:$PORT/health")" && printf '%s' "$H" | grep -q '"service":"get.redis"'; then
+    echo; echo "$H"
     echo "✓ Running. Open http://localhost:$PORT/admin (or your public address). Instances start with it at boot."
     exit 0
   fi
