@@ -6,6 +6,7 @@
   python -m app.cli start|stop|restart <name>
   python -m app.cli remove <name> [--erase-data]
   python -m app.cli owner <username>          create (or reset) an owner for the console
+  python -m app.cli apikey <name> [--label TEXT]   a cache API key for a cache instance (shown once)
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import sys
 
 from sqlalchemy import select
 
-from . import inspect, instances
+from . import cache_api, inspect, instances
 from .db import AdminUser, Instance, audit, init_db, session_scope
 
 ACTOR = "cli:" + (os.environ.get("USER") or "terminal")
@@ -49,6 +50,9 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--erase-data", action="store_true")
     o = sub.add_parser("owner")
     o.add_argument("username")
+    k = sub.add_parser("apikey")
+    k.add_argument("name")
+    k.add_argument("--label", default="app")
     args = p.parse_args(argv)
 
     init_db()
@@ -77,6 +81,16 @@ def main(argv: list[str] | None = None) -> int:
             elif args.cmd == "remove":
                 kept = instances.delete(db, ACTOR, instances.get(db, args.name), args.erase_data)
                 print(f"✓ removed {args.name}" + (f"; data kept in {kept}" if kept else "; data erased"))
+            elif args.cmd == "apikey":
+                try:
+                    row, token = cache_api.make_key(db, instances.get(db, args.name), args.label, ACTOR)
+                except ValueError as exc:
+                    print(f"✗ {exc}", file=sys.stderr)
+                    return 1
+                audit(db, ACTOR, "apikey.created", args.name, f"{row.label} ({row.hint}...)")
+                print(f"Cache API key for {args.name} ({row.label}), shown once:")
+                print(f"  {token}")
+                print(f"  URL: https://redis.getcdn.link/cache/v1/{args.name}/<key>")
             elif args.cmd == "owner":
                 from .auth import hash_password
                 pw = getpass.getpass("Password (10+ characters): ")

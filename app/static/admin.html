@@ -391,6 +391,46 @@ $("nadd").onclick = async () => {
   finally { $("nadd").disabled = false; }
 };
 
+// Cache API keys (/cache/v1): for apps that cannot reach Redis, e.g. cloud functions.
+function apiKeysCard(name, can) {
+  const box = h("div"), list = h("div"), msg = h("span", { class: "mute" }), made = h("div");
+  const labelIn = h("input", { placeholder: "Which app, e.g. getride", maxlength: 80 });
+  const load = async () => {
+    let rows;
+    try { rows = await json(`/instances/${encodeURIComponent(name)}/api-keys`); } catch (e) { list.replaceChildren(h("p", { class: "down" }, e.message)); return; }
+    list.replaceChildren(rows.length ? h("div", { class: "scroll" }, h("table", {},
+      h("thead", {}, h("tr", {}, ...["App", "Key starts", "Made", "Last used", ""].map(t => h("th", {}, t)))),
+      h("tbody", {}, ...rows.map(k => h("tr", {},
+        h("td", {}, k.label), h("td", { class: "mono" }, k.hint + "…"),
+        h("td", { class: "nowrap" }, `${when(k.created_at)} by ${k.created_by || "?"}`),
+        h("td", { class: "nowrap" }, k.revoked_at ? h("span", { class: "down" }, "revoked " + when(k.revoked_at)) : (when(k.last_used_at) || "never")),
+        h("td", {}, can["apikeys.manage"] && !k.revoked_at ? h("button", { class: "btn small danger", onclick: async () => {
+          if (!confirm(`Revoke the key for ${k.label}? It stops working at once.`)) return;
+          try { await send("DELETE", `/instances/${name}/api-keys/${k.id}`); load(); } catch (e) { msg.textContent = "✗ " + e.message; }
+        } }, "Revoke") : "")))))) : h("p", { class: "mute" }, "No keys yet."));
+  };
+  box.append(h("h3", {}, "Cache API keys"),
+    h("p", { class: "mute" }, "For apps that cannot reach Redis itself, such as cloud functions: GET, PUT (with ?ttl=) and DELETE one value at ",
+      h("span", { class: "mono" }, `/cache/v1/${name}/<key>`), " through this site, with the key as a Bearer token. Values are kept under api: and always expire."),
+    list,
+    can["apikeys.manage"] ? h("p", { class: "bar" }, labelIn, h("button", { class: "btn", onclick: async () => {
+      msg.textContent = "Making a key…";
+      try {
+        const r = await send("POST", `/instances/${name}/api-keys`, { label: labelIn.value || "app" });
+        msg.textContent = ""; labelIn.value = "";
+        made.replaceChildren(h("div", { class: "card once" }, h("h2", {}, `Cache API key for ${r.label}`),
+          h("p", { class: "warn" }, "Copy it now: it is shown only this once and kept only as a hash."),
+          h("div", { class: "url" }, h("span", { class: "mute" }, "Key"), h("span", { class: "mono" }, r.key), copyBtn(r.key)),
+          h("div", { class: "url" }, h("span", { class: "mute" }, "URL"), h("span", { class: "mono" }, r.url), copyBtn(r.url)),
+          h("p", {}, h("button", { class: "btn", onclick: e => e.target.closest(".card").remove() }, "I have saved it"))));
+        load();
+      } catch (e) { msg.textContent = "✗ " + e.message; }
+    } }, "New key"), msg) : "",
+    made);
+  load();
+  return box;
+}
+
 async function openInstance(name) {
   openName = name;
   for (const tr of $("irows").children) tr.classList.toggle("sel", tr.dataset.name === name);
@@ -468,6 +508,7 @@ async function openInstance(name) {
         kv("Users", h("span", { class: "mono" }, `${d.name} (app) · monitor (read only) · console (this page)`)),
         kv("Created", `${when(d.created_at)} by ${d.created_by || "?"}`)))),
     settings,
+    d.kind === "cache" ? apiKeysCard(name, can) : "",
     d.clients?.length ? h("div", {}, h("h3", {}, `Connected clients (${d.clients.length})`), h("div", { class: "scroll" }, h("table", {},
       h("thead", {}, h("tr", {}, ...["Address", "User", "Name", "DB", "Connected", "Idle", "Last command"].map(t => h("th", {}, t)))),
       h("tbody", {}, ...d.clients.map(c => h("tr", {}, h("td", { class: "mono" }, c.addr), h("td", {}, c.user), h("td", {}, c.name),

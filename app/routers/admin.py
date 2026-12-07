@@ -7,10 +7,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import inspect, instances
+from .. import cache_api, inspect, instances
 from ..auth import hash_password, need, require_admin
 from ..config import HELPER, get_settings, total_ram_mb
-from ..db import AdminUser, AuditLog, Instance, audit, get_db
+from ..db import AdminUser, ApiKey, AuditLog, Instance, audit, get_db, utcnow
 from ..instances import PROFILES, InstanceError
 from ..permissions import ROLES, Ctx
 from ..supervisor import get_supervisor
@@ -52,7 +52,7 @@ def list_instances(db: Session = Depends(get_db), ctx: Ctx = Depends(need("insta
     return {"items": items, "budget": _budget(db), "next_port": instances.next_port(db),
             "profiles": {k: {"label": v["label"], "policy": v["policy"], "default_mb": v["default_mb"]} for k, v in PROFILES.items()},
             "tailscale_ip": get_settings().tailscale_ip or None,
-            "can": {p: ctx.can(p) for p in ("instances.manage", "instances.delete", "credentials.rotate", "keys.view", "keys.delete")}}
+            "can": {p: ctx.can(p) for p in ("instances.manage", "instances.delete", "credentials.rotate", "apikeys.manage", "keys.view", "keys.delete")}}
 
 
 class NewInstance(BaseModel):
@@ -95,7 +95,7 @@ def get_instance(name: str, db: Session = Depends(get_db), ctx: Ctx = Depends(ne
     rows = db.scalars(select(AuditLog).where(AuditLog.instance == name).order_by(AuditLog.id.desc()).limit(50))
     out["audit"] = [{"at": a.at.isoformat() + "Z", "actor": a.actor, "action": a.action, "detail": a.detail} for a in rows] \
         if ctx.can("audit.view") else []
-    out["can"] = {p: ctx.can(p) for p in ("instances.manage", "instances.delete", "credentials.rotate", "keys.view", "keys.delete")}
+    out["can"] = {p: ctx.can(p) for p in ("instances.manage", "instances.delete", "credentials.rotate", "apikeys.manage", "keys.view", "keys.delete")}
     return out
 
 
@@ -113,6 +113,44 @@ def change_instance(name: str, body: Change, db: Session = Depends(get_db), ctx:
     except Exception as exc:  # noqa: BLE001
         raise _fail(exc) from exc
     return {**_out(inst), "changed": done}
+
+
+# --- cache API keys (/cache/v1); before /instances/{name}/{action} ------------------------------------------------------------------
+class NewApiKey(BaseModel):
+    label: str = Field("app", max_length=80)
+
+
+@router.get("/instances/{name}/api-keys")
+def api_keys(name: str, db: Session = Depends(get_db), ctx: Ctx = Depends(need("instances.view"))):
+    _inst(db, name)
+    rows = db.scalars(select(ApiKey).where(ApiKey.instance == name).order_by(ApiKey.id.desc()))
+    return [cache_api.key_out(k) for k in rows]
+
+
+@router.post("/instances/{name}/api-keys", status_code=201)
+def api_key_create(name: str, body: NewApiKey, db: Session = Depends(get_db),
+                   ctx: Ctx = Depends(need("apikeys.manage"))):
+    inst = _inst(db, name)
+    try:
+        row, token = cache_api.make_key(db, inst, body.label, ctx.actor)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    audit(db, ctx.actor, "apikey.created", name, f"{row.label} ({row.hint}...)")
+    s = get_settings()
+    base = (s.public_url or "https://redis.getcdn.link").rstrip("/")
+    return {**cache_api.key_out(row), "key": token, "url": f"{base}/cache/v1/{name}/"}
+
+
+@router.delete("/instances/{name}/api-keys/{key_id}")
+def api_key_revoke(name: str, key_id: int, db: Session = Depends(get_db),
+                   ctx: Ctx = Depends(need("apikeys.manage"))):
+    row = db.get(ApiKey, key_id)
+    if row is None or row.instance != name:
+        raise HTTPException(404, "key not found")
+    if row.revoked_at is None:
+        row.revoked_at = utcnow()
+        audit(db, ctx.actor, "apikey.revoked", name, f"{row.label} ({row.hint}...)")
+    return cache_api.key_out(row)
 
 
 @router.post("/instances/{name}/{action}")
@@ -151,6 +189,9 @@ def delete_instance(name: str, confirm: str, erase_data: bool = False, db: Sessi
         kept = instances.delete(db, ctx.actor, inst, erase_data)
     except Exception as exc:  # noqa: BLE001
         raise _fail(exc) from exc
+    # Its cache API keys stop working with it (a new instance of the same name gets new ones).
+    for k in db.scalars(select(ApiKey).where(ApiKey.instance == name, ApiKey.revoked_at.is_(None))):
+        k.revoked_at = utcnow()
     return {"deleted": name, "data_kept_in": kept or None}
 
 

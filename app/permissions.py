@@ -12,6 +12,7 @@ PERMISSIONS = {
     "instances.manage": "Create instances, change memory, start, stop and restart",
     "instances.delete": "Delete an instance (its data is kept in data/deleted unless you choose otherwise)",
     "credentials.rotate": "Make new app and monitoring passwords (shown once)",
+    "apikeys.manage": "Make and revoke cache API keys (shown once)",
     "keys.view": "Browse keys and read values",
     "keys.delete": "Delete single keys",
     "audit.view": "See the audit trail",
@@ -23,7 +24,7 @@ _ALL = set(PERMISSIONS)
 ROLES: dict[str, dict] = {
     "owner": {"perms": _ALL, "label": "Owner: everything, including console users and updates"},
     "admin": {"perms": _ALL - {"admins.manage", "system.update"}, "label": "Admin: everything except console users and updates"},
-    "developer": {"perms": {"instances.view", "keys.view", "credentials.rotate", "instances.manage"},
+    "developer": {"perms": {"instances.view", "keys.view", "credentials.rotate", "apikeys.manage", "instances.manage"},
                   "label": "Developer: create and run instances, browse keys; cannot delete"},
     "viewer": {"perms": {"instances.view", "audit.view"}, "label": "Viewer: read only, no key contents"},
 }

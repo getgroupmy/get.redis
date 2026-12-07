@@ -40,6 +40,12 @@ tests/             pytest against real redis-server processes
   Tailscale on (the `-` makes the address optional, so a Tailscale outage cannot stop Redis).
   Never `0.0.0.0`. `protected-mode yes`.
 - Only the console goes through the Cloudflare tunnel. Redis ports are never published.
+- The console also serves the cache API (`app/cache_api.py`, `/cache/v1/<instance>/<key>`) for apps
+  that cannot reach Redis, such as cloud functions. Keep it this small: cache instances only;
+  GET, SET with an expiry, DEL of one key under `api:`; no raw commands, SCAN or FLUSH; a value
+  limit, a TTL limit and a per-key rate limit. Its keys (`grc_...`) belong to one instance, are
+  shown once and kept only as SHA-256 hashes; creating and revoking them is audited, each
+  request is not.
 - The console listens on 127.0.0.1:8095 and is internet-facing through the tunnel: keep the
   sign-in throttle, `SameSite=Strict` cookie, CSP / `X-Frame-Options: DENY` headers.
 
