@@ -96,6 +96,29 @@ The password is printed **once**, as ready connection strings:
 | in Docker / OrbStack on the Mac mini | `redis://getride:PASSWORD@host.docker.internal:6379/0` |
 | elsewhere in the tailnet (Tailscale on for that instance) | `redis://getride:PASSWORD@100.x.y.z:6379/0` |
 
+### Apps that cannot reach Redis (cloud functions): the cache API
+
+A cache instance can also be used over HTTPS through the console's tunnel, for apps such as
+Supabase functions that run in the cloud. Make a key (shown once) in the console (instance →
+**Cache API keys → New key**) or in the terminal:
+
+```bash
+.venv/bin/python -m app.cli apikey getride-cache --label getride
+```
+
+Then, with `Authorization: Bearer grc_...`:
+
+| Request | Does |
+|---|---|
+| `GET /cache/v1/<instance>/<key>` | the value (200, `X-Cache-TTL` seconds left) or 404 |
+| `PUT /cache/v1/<instance>/<key>?ttl=<seconds>` | stores the body (at most 512 KB, ttl at most 30 days) |
+| `DELETE /cache/v1/<instance>/<key>` | removes it |
+
+Keys are 1-200 of `A-Z a-z 0-9 : . _ -`, stored under `api:` in the instance. Only cache
+instances, one key at a time, every value expires, 200 requests a second per key
+(`GETREDIS_API_MAX_VALUE_KB`, `GETREDIS_API_MAX_TTL_SECONDS`, `GETREDIS_API_RATE_PER_SECOND`).
+Treat it as a cache: if the Mac mini is off, the app must carry on without it.
+
 The connection guide at `/guide` has snippets for ioredis, BullMQ, node-redis, redis-py, Celery,
 Django, Sidekiq and Laravel.
 

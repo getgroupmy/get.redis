@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     # --- console ------------------------------------------------------------
     public_url: str = ""  # e.g. https://redis.getcdn.link (the Cloudflare tunnel in front of the console)
 
+    # --- cache API (/cache/v1, for apps that cannot reach Redis, e.g. cloud functions) --------
+    api_max_value_kb: int = 512  # largest value one PUT may store
+    api_max_ttl_seconds: int = 30 * 86400  # every value expires; this is the longest allowed
+    api_rate_per_second: int = 200  # per API key, with a burst of twice this
+
     @field_validator("admin_token")
     @classmethod
     def _admin_token_strong(cls, v: str) -> str:
