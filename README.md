@@ -119,6 +119,26 @@ instances, one key at a time, every value expires, 200 requests a second per key
 (`GETREDIS_API_MAX_VALUE_KB`, `GETREDIS_API_MAX_TTL_SECONDS`, `GETREDIS_API_RATE_PER_SECOND`).
 Treat it as a cache: if the Mac mini is off, the app must carry on without it.
 
+### Live locations (drivers near a pickup): the live API
+
+The same cache instance and key also serve `/live/v1/<instance>`, for an app whose drivers report
+where they are every few seconds and whose server asks who is near a pickup (GET.ride's dispatch).
+Use an instance of its own for it (for example `getride-live`, cache, 64 MB), not the app's cache.
+
+| Request | Who | Does |
+|---|---|---|
+| `POST /live/v1/<instance>/presence` `{"online": true, "lat": .., "lng": ..}` | a driver's phone, `Bearer glt_...` ticket | keeps where the driver is now; `{"online": false}` removes them |
+| `POST /live/v1/<instance>/nearby` `{"lat", "lng", "radius_km", "max_age_s"?, "limit"?}` | the app's server, `Bearer grc_...` | drivers heard from in the last `max_age_s` (180) within the radius, nearest first: `{"drivers": [{"id", "km", "age_s"}]}` |
+| `GET /live/v1/<instance>/status` | the app's server, `Bearer grc_...` | answers, with how many drivers it holds (the app's key test) |
+
+A phone never holds the key. The app's server signs a ticket for one driver, for at most 15
+minutes: `glt_<ref>.<expiry>.<driver uuid>.<signature>`, where `ref` is the first 16 characters of
+the hex SHA-256 of the key and the signature is the hex HMAC-SHA256 of
+`<instance>|<ref>|<driver uuid>|<expiry>` keyed with that hex SHA-256 (what this console keeps of
+the key, so it can check tickets without the key). Revoking the key ends its tickets. Positions
+live under `api:live:` and are dropped after 10 minutes without news; a driver may report about
+once a second. Treat it as a faster copy: the app's database stays the record of who is online.
+
 The connection guide at `/guide` has snippets for ioredis, BullMQ, node-redis, redis-py, Celery,
 Django, Sidekiq and Laravel.
 
