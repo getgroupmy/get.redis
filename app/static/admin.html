@@ -411,7 +411,9 @@ function apiKeysCard(name, can) {
   };
   box.append(h("h3", {}, "Cache API keys"),
     h("p", { class: "mute" }, "For apps that cannot reach Redis itself, such as cloud functions: GET, PUT (with ?ttl=) and DELETE one value at ",
-      h("span", { class: "mono" }, `/cache/v1/${name}/<key>`), " through this site, with the key as a Bearer token. Values are kept under api: and always expire."),
+      h("span", { class: "mono" }, `/cache/v1/${name}/<key>`), " through this site, with the key as a Bearer token. Values are kept under api: and always expire. ",
+      "The same key also runs the live locations API at ", h("span", { class: "mono" }, `/live/v1/${name}`),
+      ": drivers' phones report where they are with a ticket the app signs, and the app asks who is nearby."),
     list,
     can["apikeys.manage"] ? h("p", { class: "bar" }, labelIn, h("button", { class: "btn", onclick: async () => {
       msg.textContent = "Making a key…";
@@ -422,6 +424,7 @@ function apiKeysCard(name, can) {
           h("p", { class: "warn" }, "Copy it now: it is shown only this once and kept only as a hash."),
           h("div", { class: "url" }, h("span", { class: "mute" }, "Key"), h("span", { class: "mono" }, r.key), copyBtn(r.key)),
           h("div", { class: "url" }, h("span", { class: "mute" }, "URL"), h("span", { class: "mono" }, r.url), copyBtn(r.url)),
+          h("div", { class: "url" }, h("span", { class: "mute" }, "Live URL"), h("span", { class: "mono" }, r.live_url), copyBtn(r.live_url)),
           h("p", {}, h("button", { class: "btn", onclick: e => e.target.closest(".card").remove() }, "I have saved it"))));
         load();
       } catch (e) { msg.textContent = "✗ " + e.message; }

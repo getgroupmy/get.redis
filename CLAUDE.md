@@ -14,6 +14,8 @@ app/
   instances.py     profiles, redis.conf + users.acl rendering, create/start/stop/rotate/delete
   supervisor.py    launchd (macOS service per instance, via the root helper) | process (dev, Linux, tests)
   inspect.py       INFO summary, slow log, clients, SCAN key browser
+  cache_api.py     cache API (/cache/v1) for cloud functions
+  live_api.py      live locations API (/live/v1): drivers' positions, who is nearby
   routers/         admin API (/admin/api) and sign-in (/admin/session)
   static/          admin.html (console), guide.html (connection guide)
   cli.py           python -m app.cli add|list|rotate|start|stop|restart|remove|owner
@@ -46,6 +48,11 @@ tests/             pytest against real redis-server processes
   limit, a TTL limit and a per-key rate limit. Its keys (`grc_...`) belong to one instance, are
   shown once and kept only as SHA-256 hashes; creating and revoking them is audited, each
   request is not.
+- The same keys serve the live locations API (`app/live_api.py`, `/live/v1/<instance>`): presence
+  from drivers' phones with a short ticket the app's server signs (HMAC keyed with the key's
+  SHA-256, at most 15 minutes, never the key itself), nearby and status with the key. Keep it to
+  the two `api:live:` keys (GEO set + last-seen sorted set), positions dropped after 10 minutes,
+  a per-driver and a per-key rate limit. It is a faster copy, never the app's only record.
 - The console listens on 127.0.0.1:8095 and is internet-facing through the tunnel: keep the
   sign-in throttle, `SameSite=Strict` cookie, CSP / `X-Frame-Options: DENY` headers.
 

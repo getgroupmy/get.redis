@@ -138,7 +138,8 @@ def api_key_create(name: str, body: NewApiKey, db: Session = Depends(get_db),
     audit(db, ctx.actor, "apikey.created", name, f"{row.label} ({row.hint}...)")
     s = get_settings()
     base = (s.public_url or "https://redis.getcdn.link").rstrip("/")
-    return {**cache_api.key_out(row), "key": token, "url": f"{base}/cache/v1/{name}/"}
+    return {**cache_api.key_out(row), "key": token, "url": f"{base}/cache/v1/{name}/",
+            "live_url": f"{base}/live/v1/{name}"}
 
 
 @router.delete("/instances/{name}/api-keys/{key_id}")

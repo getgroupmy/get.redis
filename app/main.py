@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 
 from .config import get_settings
 from .db import init_db, session_scope
-from . import cache_api
+from . import cache_api, live_api
 from .routers import admin, session
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -49,6 +49,7 @@ app = FastAPI(title="get.redis", version="1.0.0", lifespan=lifespan, docs_url=No
 app.include_router(admin.router)
 app.include_router(session.router)
 app.include_router(cache_api.router)
+app.include_router(live_api.router)
 
 
 @app.get("/health", tags=["system"])
