@@ -55,6 +55,9 @@ tests/             pytest against real redis-server processes
   a per-driver and a per-key rate limit. It is a faster copy, never the app's only record.
 - The console listens on 127.0.0.1:8095 and is internet-facing through the tunnel: keep the
   sign-in throttle, `SameSite=Strict` cookie, CSP / `X-Frame-Options: DENY` headers.
+- Cloudflare Access covers `redis.getcdn.link/admin` only. Never extend it to the whole hostname:
+  `/cache/v1` and `/live/v1` are called by cloud functions and drivers' phones that cannot sign in
+  to Access, and `/health` and `/guide` are public by design.
 
 ### Workload profiles (`instances.PROFILES`)
 | Type | maxmemory-policy | Persistence |

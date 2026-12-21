@@ -72,9 +72,24 @@ already serves get.ekyc: in Cloudflare **Zero Trust → Networks → Tunnels →
 Public hostnames → Add**, set `redis.getcdn.link` → `http://localhost:8095`. If you want a separate
 tunnel instead, `install_service.sh` asks for its token and installs it as a service, as get.ekyc does.
 
-Recommended: put a **Cloudflare Access** policy (your email) in front of `redis.getcdn.link`. The
-console has its own sign-in, rate limits and audit trail, and the console can read every key, so
-it is worth a second lock.
+Put a **Cloudflare Access** app on the console path only: `redis.getcdn.link/admin` (it covers
+everything under `/admin`, and `/` redirects there). The console has its own sign-in, rate limits
+and audit trail, but it can read every key, so it is worth a second lock. On the Mac mini this is
+the Access app "get.redis console" with the "GET.route admins" policy, like the get.sms and
+get.image consoles.
+
+Do **not** put Access on the whole hostname. These paths must stay outside it, because callers
+that cannot sign in to Access use them, each with its own credential:
+
+| Path | Called by | Credential |
+|---|---|---|
+| `/cache/v1/...` | apps' cloud functions (get.ride's Supabase functions) | `grc_` cache API key |
+| `/live/v1/...` | get.ride's server, and drivers' phones | `grc_` key, or a signed `glt_` ticket |
+| `/health` | the installer and monitoring | none, says only ok or degraded |
+| `/guide` | developers connecting an app | none, holds no secrets |
+
+Locking `/cache/v1` or `/live/v1` behind Access makes every call return Access's sign-in redirect,
+so get.ride silently loses its cache and live driver locations.
 
 ## Adding an app
 
